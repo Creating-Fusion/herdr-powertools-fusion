@@ -10,6 +10,8 @@ It is not an IDE. It covers what a session with an agent needs: reading the code
 
 **Agent support.** Agent Usage reads Claude Code, Codex, GitHub Copilot CLI, OpenCode and Antigravity CLI. Pi can supply quota readings. The optional Git commit-message writer can use Claude, Codex or Copilot. The file editor, search, Git tools and the Spaces sidebar work with ordinary terminals. Agents appear in the [Agents Sidebar](docs/unread-agents.md) once they report their status to Herdr.
 
+**On the Fusion team?** Follow [Fusion team setup](#fusion-team-setup): one clone and one script give you the Fusion Power Tools layout with Linear and Deck Chat.
+
 [See the whole window](docs/images/overview.webp) · [Install and update](#install) · [Upgrading an earlier install](#upgrading-an-earlier-install)
 
 *Every picture is the real app in a demo workspace with fictional projects, sessions and figures.*
@@ -232,6 +234,37 @@ All in `keys.json`. A feature's page says what each key does; this is what to co
 Commands without a key (folders, the Git panel's, the diff's, more of the editor's) are in the command palette, Cmd+Shift+P, and listed on each page.
 
 ## Install
+
+### Fusion team setup
+
+This fork adds the **Fusion Power Tools** layout (`fusion-powertools`) beside upstream's Power Tools, with the Linear panel (your issues, your teams' triage, projects), Deck Chat and Split all. To get it on a Mac:
+
+1. Install and start the [Herdr app](https://herdr.dev) once, so it creates its home (`~/.config/herdr-app`).
+2. Install what the tools use: `brew install node ripgrep gh`. Node 22 or newer is what Deck Chat wants. [Claude Code](https://claude.com/claude-code) is optional; Deck Chat, the commit-message writer and Linear's **Start agent** use it.
+3. Clone this repository anywhere except the Herdr home, and run the installer:
+
+```sh
+git clone https://github.com/Creating-Fusion/herdr-powertools-fusion.git ~/herdr-powertools-fusion
+cd ~/herdr-powertools-fusion
+python3 docs/install-fusion.py
+```
+
+The installer [`docs/install-fusion.py`](docs/install-fusion.py) does the following:
+
+- copies every mod and both layouts into the Herdr home
+- adds the Power Tools shortcuts that your `keys.json` leaves free, listing any key it leaves alone, and keeps your old file as `keys.json.bak-powertools`
+- turns on the repository's git hooks
+- runs `herdr-app check` on each mod
+- switches the window to Fusion Power Tools
+
+Your own layouts aren't changed, and **Cmd+Shift+L** switches between layouts. Pass `--no-switch` to install without switching.
+
+4. Open the Linear panel with **Ctrl+Cmd+I** (or the Linear button on the tab bar) and connect your own Linear personal API key: in Linear, go to **Settings → Security & access → Personal API keys**. The key is kept in your macOS Keychain, never in a file.
+5. Optional: chat bubbles for Claude Code in every terminal. See [claude-code/chat-bubbles](claude-code/chat-bubbles/README.md).
+
+**To update:** run `git pull` in the clone. The git hooks copy the new mods into Herdr, and Herdr reloads them. You can also run the installer again at any time; it only adds what is missing.
+
+**Linux** works the same way, without Spotify Mini (the installer leaves it out), the Keychain (so the Linear panel can't save a key) or the Finder integrations. On **Windows**, use `docs\install-windows.py` as described below; it installs upstream's layout.
 
 ### Install and update with herdr-pkg
 

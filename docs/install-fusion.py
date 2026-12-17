@@ -5,10 +5,11 @@
 
 1. Checks what the tools need: git, Node (Agent Usage; Deck Chat wants 22+), ripgrep (Project
    Search, Go to File) and `herdr-app`. `gh` and `claude` are optional.
-2. Copies every packaged mod and both layouts into the Herdr home (docs/sync-mods.py). On Linux
-   it leaves out Spotify Mini, which works on macOS only: the layout hides its block by itself.
-3. Merges keys.json into the home's keys.json: a key the person already binds keeps its action,
-   and is listed. The old file is kept as keys.json.bak-powertools.
+2. Copies every packaged mod and both layouts into the Herdr home (docs/sync-mods.py), except
+   Spotify Mini: Fusion Power Tools has no place for it.
+3. Merges keys.json into the home's keys.json, leaving out the shortcuts of the mods it skips: a
+   key the person already binds keeps its action, and is listed. The old file is kept as
+   keys.json.bak-powertools.
 4. Turns on the repository's git hooks in this clone (core.hooksPath), so a `git pull` copies
    the new mods into the home without running this again.
 5. Runs `herdr-app check` on each mod, then switches the window to Fusion Power Tools. Cmd+Shift+L
@@ -21,14 +22,14 @@ import argparse
 import json
 import os
 from pathlib import Path
-import platform
 import shutil
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 LAYOUT = "fusion-powertools"
-SKIP = [] if platform.system() == "Darwin" else ["spotify-mini"]
+# Mods Fusion Power Tools leaves out. A Spotify Mini installed before stays, for the Power Tools layout.
+SKIP = ["spotify-mini"]
 
 
 def default_home():
@@ -64,6 +65,12 @@ def requirements():
     return needed, optional
 
 
+def skipped(action):
+    """Whether a shortcut's action belongs to a mod this installer leaves out: "mod.open:spotify-mini",
+    "spotify-mini.toggle"."""
+    return any(action == f"mod.open:{mod}" or action.startswith(f"{mod}.") for mod in SKIP)
+
+
 def merge_keys(home):
     """keys.json into the home's keys.json, keeping every key the person binds. Answers what was
     added, what was kept, and whether the person's old file was backed up just now."""
@@ -75,6 +82,8 @@ def merge_keys(home):
     for section, bindings in ours.items():
         have = theirs.setdefault(section, {})
         for key, action in bindings.items():
+            if skipped(action):
+                continue
             if key not in have:
                 have[key] = action
                 added.append(f"{section}: {key} -> {action}")

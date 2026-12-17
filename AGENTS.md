@@ -27,7 +27,7 @@ The mod sources are under `packages/<feature>/mods/<name>/`. Herdr reads real co
 | `git-panel` | The Git panel, in the place of Herdr's `changes`. Not a clone | `docs/agents/git-panel.md` |
 | `linear` | Your Linear issues and projects in the side panel, with status changes, branch checkout and starting an agent on an issue. Not a clone | `docs/agents/linear.md` |
 | `git-diff` | The diff pane beside the terminals, opened by the Git panel. Not a clone | `docs/agents/git-diff.md` |
-| `pane-menu` | A clone of Herdr's terminal right-click menu with Equalize panes, and Split all (the space's terminal tabs gathered into an even grid) on Fusion Power Tools | `docs/agents/pane-menu.md` |
+| `pane-menu` | A clone of Herdr's terminal right-click menu with Equalize panes, and Split all (the space's terminal tabs gathered into an even grid, shown as stand-in tabs, with Restore tabs) on Fusion Power Tools | `docs/agents/pane-menu.md` |
 | `back-and-forward` | History of spaces, tabs, focused panes and side panels, kept between restarts, adapted from PostHog’s mod | `docs/agents/back-forward.md` |
 | `powertools-settings` | The preferences dialog for features, External Apps, Quick Actions, Agent Usage and tab labels | `docs/agents/powertools-settings.md` |
 | `quick-actions` | A picker for saved project commands from the Quick Actions gallery mod | `docs/agents/quick-actions.md` |

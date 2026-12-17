@@ -1,14 +1,26 @@
 // Adapted from the pane branch of Herdr's menu mod (0.1.21, Apache-2.0).
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, theme, keys, window, terminals, spaces, panes, notify, shared } from "herdr";
+import { run, props, closeOverlay, theme, keys, window, terminals, spaces, panes, notify, shared, setShared } from "herdr";
 import { formatShortcut } from "./shortcut.js";
 import { equalizePlan } from "./equalize.js";
 import { readLayoutDocument, readVersionedDocument, writeLayoutDocument } from "./document.js";
-import { gatherable, gridDocument } from "./grid.js";
+import { gatherable, gridDocument, restoreDocument } from "./grid.js";
 
 // Split all is this fork's own: shown only on its Fusion Power Tools layout.
 const FUSION = "fusion-powertools";
+// What each Split all gathered, for Restore tabs and for the tab bar's stand-in tabs
+// (tabs-names reads it): { [tab]: { space, prefix, snapshot } }, keyed by Herdr's tab id. The
+// snapshot's ids are the core's local ones; `prefix` makes them Herdr's ("machine/" or "").
+// Kept in shared state, so it survives a restart. An entry goes with Restore tabs, and an
+// entry whose tab is gone is dropped at the next write.
+export const SPLITS = "split-all.tabs";
+const splits = () => shared(SPLITS) ?? {};
+function saveSplits(change) {
+  const live = new Set(spaces().flatMap(s => s.tabs.map(t => t.id)));
+  const kept = Object.fromEntries(Object.entries(splits()).filter(([tab]) => live.has(tab)));
+  setShared(SPLITS, change(kept));
+}
 
 function activeTab(pane, all) {
   const clicked = all.find(p => p.pane === pane);
@@ -35,6 +47,8 @@ function items(target) {
       ...(tab?.ids.length > 1 ? [["Equalize panes", null, "equalize", { pane }]] : []),
       ...(tab && shared("layout") === FUSION && (tab.ids.length > 1 || gatherable(tab.space, tab.tab, all).length)
         ? [["Split all", "mods/pane-menu/split-all.svg", "split-all", { pane }]] : []),
+      ...(tab && shared("layout") === FUSION && splits()[tab.tab]
+        ? [["Restore tabs", "mods/pane-menu/restore.svg", "restore-tabs", { pane }]] : []),
     ] : []),
     ...(term ? [toProgram
       ? ["Use Herdr right-click menu", "terminal", "terminal.right_click", { terminal, to: "menu" }]
@@ -64,6 +78,7 @@ export default class PaneMenu extends View {
     if (!item || this.busy) return;
     const [, , name, args] = item;
     if (name === "split-all") return this.splitAll(args, cx);
+    if (name === "restore-tabs") return this.restoreTabs(args, cx);
     if (name !== "equalize") {
       closeOverlay(this.menu.overlay);
       run(name, args);
@@ -110,11 +125,44 @@ export default class PaneMenu extends View {
             current.ids.some((id, i) => id !== picked.ids[i])) throw new Error("Tab changed");
         const byTab = new Map();
         for (const p of all) if (!byTab.has(p.tab)) byTab.set(p.tab, all.filter(q => q.tab === p.tab).map(q => q.pane));
-        const next = gridDocument(value, current.space, current.tab, byTab);
-        if (next) await writeLayoutDocument(current.space.machine, next, version);
+        const previous = splits()[current.tab]?.snapshot ?? null;
+        const next = gridDocument(value, current.space, current.tab, byTab, undefined, previous);
+        if (next) {
+          await writeLayoutDocument(current.space.machine, next.document, version);
+          const prefix = current.space.machine ? current.space.machine + "/" : "";
+          saveSplits(kept => ({ ...kept, [current.tab]: { space: current.space.id, prefix, snapshot: next.snapshot } }));
+        }
         if (all.some(p => p.pane === args.pane && p.zoomed)) run("pane.zoom", args);
       } catch {
         notify({ title: "Couldn't split all", body: "The space's tabs were unavailable or changed. Try again.", level: "error" });
+      }
+      closeOverlay(this.menu.overlay);
+    });
+  }
+
+  // The tabs a Split all gathered into the clicked tab, back as they were (restoreDocument() in
+  // grid.js), with the same check of the version read as Split all.
+  restoreTabs(args, cx) {
+    const picked = activeTab(args.pane, panes());
+    if (!picked || !splits()[picked.tab]) return;
+    this.busy = "restore-tabs";
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const { value, version } = await readVersionedDocument(picked.space.machine);
+        await cx.sleep(0);
+        const current = activeTab(args.pane, panes());
+        if (current?.tab !== picked.tab || current.ids.length !== picked.ids.length ||
+            current.ids.some((id, i) => id !== picked.ids[i])) throw new Error("Tab changed");
+        const entry = splits()[current.tab];
+        const next = restoreDocument(value, current.space, current.tab, current.ids, entry.snapshot);
+        await writeLayoutDocument(current.space.machine, next, version);
+        saveSplits(kept => {
+          delete kept[current.tab];
+          return kept;
+        });
+      } catch {
+        notify({ title: "Couldn't restore the tabs", body: "The space's tabs were unavailable or changed. Try again.", level: "error" });
       }
       closeOverlay(this.menu.overlay);
     });
@@ -157,7 +205,7 @@ export default class PaneMenu extends View {
             .hover(s => s.bg(t.hover))
             .on_click((_e, cx) => this.choose(item, cx))
             .child(svg(path).size(14).flex_none().text_color(t.muted))
-            .child(div().flex_1().min_w(0).truncate().child(this.busy === "equalize" && name === "equalize" ? "Equalizing panes…" : this.busy === "split-all" && name === "split-all" ? "Splitting all…" : label))
+            .child(div().flex_1().min_w(0).truncate().child(this.busy === "equalize" && name === "equalize" ? "Equalizing panes…" : this.busy === "split-all" && name === "split-all" ? "Splitting all…" : this.busy === "restore-tabs" && name === "restore-tabs" ? "Restoring tabs…" : label))
             .child(div().text_color(t.dim).child(shortcut(name, args))));
       }));
   }

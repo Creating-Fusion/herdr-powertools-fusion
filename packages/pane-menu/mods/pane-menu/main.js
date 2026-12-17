@@ -1,10 +1,14 @@
 // Adapted from the pane branch of Herdr's menu mod (0.1.21, Apache-2.0).
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, theme, keys, window, terminals, spaces, panes, notify } from "herdr";
+import { run, props, closeOverlay, theme, keys, window, terminals, spaces, panes, notify, shared } from "herdr";
 import { formatShortcut } from "./shortcut.js";
 import { equalizePlan } from "./equalize.js";
-import { readLayoutDocument } from "./document.js";
+import { readLayoutDocument, readVersionedDocument, writeLayoutDocument } from "./document.js";
+import { gridDocument } from "./grid.js";
+
+// Split all is this fork's own: shown only on its Fusion Power Tools layout.
+const FUSION = "fusion-powertools";
 
 function activeTab(pane, all) {
   const clicked = all.find(p => p.pane === pane);
@@ -29,6 +33,7 @@ function items(target) {
       ["Split down", "panel-bottom", "pane.split", { direction: "down", pane }],
       ["Zoom", "square", "pane.zoom", { pane }],
       ...(tab?.ids.length > 1 ? [["Equalize panes", null, "equalize", { pane }]] : []),
+      ...(tab?.ids.length > 1 && shared("layout") === FUSION ? [["Split all", "mods/pane-menu/split-all.svg", "split-all", { pane }]] : []),
     ] : []),
     ...(term ? [toProgram
       ? ["Use Herdr right-click menu", "terminal", "terminal.right_click", { terminal, to: "menu" }]
@@ -57,6 +62,7 @@ export default class PaneMenu extends View {
   choose(item, cx) {
     if (!item || this.busy) return;
     const [, , name, args] = item;
+    if (name === "split-all") return this.splitAll(args, cx);
     if (name !== "equalize") {
       closeOverlay(this.menu.overlay);
       run(name, args);
@@ -65,7 +71,7 @@ export default class PaneMenu extends View {
 
     const picked = activeTab(args.pane, panes());
     if (!picked || picked.ids.length < 2) return;
-    this.busy = true;
+    this.busy = "equalize";
     cx.notify();
     cx.spawn(async cx => {
       try {
@@ -80,6 +86,32 @@ export default class PaneMenu extends View {
         if (all.some(p => p.pane === args.pane && p.zoomed)) run("pane.zoom", args);
       } catch {
         notify({ title: "Couldn't equalize panes", body: "The tab's layout was unavailable or changed. Try again.", level: "error" });
+      }
+      closeOverlay(this.menu.overlay);
+    });
+  }
+
+  // Every pane of the clicked tab into an even grid (grid.js): the split tree is rewritten in
+  // the core's document at the version read, and Herdr's window follows it. The panes, their
+  // terminals and focus stay. A tab changed while this ran is left alone and reported.
+  splitAll(args, cx) {
+    const picked = activeTab(args.pane, panes());
+    if (!picked || picked.ids.length < 2) return;
+    this.busy = "split-all";
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const { value, version } = await readVersionedDocument(picked.space.machine);
+        await cx.sleep(0);
+        const all = panes();
+        const current = activeTab(args.pane, all);
+        if (current?.tab !== picked.tab || current.ids.length !== picked.ids.length ||
+            current.ids.some((id, i) => id !== picked.ids[i])) throw new Error("Tab changed");
+        const next = gridDocument(value, current.space, current.tab, current.ids);
+        if (next) await writeLayoutDocument(current.space.machine, next, version);
+        if (all.some(p => p.pane === args.pane && p.zoomed)) run("pane.zoom", args);
+      } catch {
+        notify({ title: "Couldn't split all panes", body: "The tab's layout was unavailable or changed. Try again.", level: "error" });
       }
       closeOverlay(this.menu.overlay);
     });
@@ -107,7 +139,7 @@ export default class PaneMenu extends View {
       })
       .children(list.map((item, i) => {
         const [label, icon, name, args] = item;
-        const path = icon ? `mods/workspace-chrome/${icon}.svg` : "mods/pane-menu/equalize.svg";
+        const path = icon?.includes("/") ? icon : icon ? `mods/workspace-chrome/${icon}.svg` : "mods/pane-menu/equalize.svg";
         return v_flex()
           .when(i > 0 && name === "pane.close", el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
           .child(h_flex()
@@ -122,7 +154,7 @@ export default class PaneMenu extends View {
             .hover(s => s.bg(t.hover))
             .on_click((_e, cx) => this.choose(item, cx))
             .child(svg(path).size(14).flex_none().text_color(t.muted))
-            .child(div().flex_1().min_w(0).truncate().child(this.busy && name === "equalize" ? "Equalizing panes…" : label))
+            .child(div().flex_1().min_w(0).truncate().child(this.busy === "equalize" && name === "equalize" ? "Equalizing panes…" : this.busy === "split-all" && name === "split-all" ? "Splitting all…" : label))
             .child(div().text_color(t.dim).child(shortcut(name, args))));
       }));
   }

@@ -5,7 +5,7 @@ import { run, props, closeOverlay, theme, keys, window, terminals, spaces, panes
 import { formatShortcut } from "./shortcut.js";
 import { equalizePlan } from "./equalize.js";
 import { readLayoutDocument, readVersionedDocument, writeLayoutDocument } from "./document.js";
-import { gridDocument } from "./grid.js";
+import { gatherable, gridDocument } from "./grid.js";
 
 // Split all is this fork's own: shown only on its Fusion Power Tools layout.
 const FUSION = "fusion-powertools";
@@ -33,7 +33,8 @@ function items(target) {
       ["Split down", "panel-bottom", "pane.split", { direction: "down", pane }],
       ["Zoom", "square", "pane.zoom", { pane }],
       ...(tab?.ids.length > 1 ? [["Equalize panes", null, "equalize", { pane }]] : []),
-      ...(tab?.ids.length > 1 && shared("layout") === FUSION ? [["Split all", "mods/pane-menu/split-all.svg", "split-all", { pane }]] : []),
+      ...(tab && shared("layout") === FUSION && (tab.ids.length > 1 || gatherable(tab.space, tab.tab, all).length)
+        ? [["Split all", "mods/pane-menu/split-all.svg", "split-all", { pane }]] : []),
     ] : []),
     ...(term ? [toProgram
       ? ["Use Herdr right-click menu", "terminal", "terminal.right_click", { terminal, to: "menu" }]
@@ -91,12 +92,12 @@ export default class PaneMenu extends View {
     });
   }
 
-  // Every pane of the clicked tab into an even grid (grid.js): the split tree is rewritten in
-  // the core's document at the version read, and Herdr's window follows it. The panes, their
-  // terminals and focus stay. A tab changed while this ran is left alone and reported.
+  // The space's terminals gathered into the clicked tab as an even grid (grid.js): the space's
+  // tabs are rewritten in the core's document at the version read, and Herdr's window follows.
+  // The terminals keep running and focus stays. A tab changed while this ran is reported.
   splitAll(args, cx) {
     const picked = activeTab(args.pane, panes());
-    if (!picked || picked.ids.length < 2) return;
+    if (!picked) return;
     this.busy = "split-all";
     cx.notify();
     cx.spawn(async cx => {
@@ -107,11 +108,13 @@ export default class PaneMenu extends View {
         const current = activeTab(args.pane, all);
         if (current?.tab !== picked.tab || current.ids.length !== picked.ids.length ||
             current.ids.some((id, i) => id !== picked.ids[i])) throw new Error("Tab changed");
-        const next = gridDocument(value, current.space, current.tab, current.ids);
+        const byTab = new Map();
+        for (const p of all) if (!byTab.has(p.tab)) byTab.set(p.tab, all.filter(q => q.tab === p.tab).map(q => q.pane));
+        const next = gridDocument(value, current.space, current.tab, byTab);
         if (next) await writeLayoutDocument(current.space.machine, next, version);
         if (all.some(p => p.pane === args.pane && p.zoomed)) run("pane.zoom", args);
       } catch {
-        notify({ title: "Couldn't split all panes", body: "The tab's layout was unavailable or changed. Try again.", level: "error" });
+        notify({ title: "Couldn't split all", body: "The space's tabs were unavailable or changed. Try again.", level: "error" });
       }
       closeOverlay(this.menu.overlay);
     });

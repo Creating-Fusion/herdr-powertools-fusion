@@ -6,6 +6,7 @@ const definitions = [
   { id: "changes", label: "Changes", icon: "mods/changes/changes.svg", width: 86, workspace: true,
     variant: { mod: "git-panel", label: "Git", width: 54 } },
   { id: "database", mod: "database-explorer", label: "Databases", icon: "mods/database-explorer/database.svg", width: 102 },
+  { id: "linear", mod: "linear", label: "Linear", icon: "mods/linear/linear.svg", width: 74 },
 ];
 
 export function panelTools(body, workspace) {

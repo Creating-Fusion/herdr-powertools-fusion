@@ -1,0 +1,20 @@
+{
+  "place": "none",
+  "overlay": {
+    "kind": "popup",
+    "frame": "none",
+    "width": 1,
+    "height": 1
+  },
+  "palette": [
+    {
+      "title": "Linear",
+      "command": "mod.open",
+      "args": {
+        "name": "linear"
+      },
+      "group": "PowerMods",
+      "words": "linear issues projects tickets tasks"
+    }
+  ]
+}

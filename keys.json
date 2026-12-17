@@ -22,6 +22,7 @@
     "cmd-shift-e": "tabs-names.toggle-editor",
     "ctrl-cmd-g": "tabs-names.toggle-git",
     "ctrl-cmd-d": "tabs-names.toggle-database",
+    "ctrl-cmd-i": "tabs-names.toggle-linear",
     "alt-q": "mod.open:quick-actions",
     "ctrl-cmd-m": "mod.open:spotify-mini",
     "ctrl-cmd-p": "spotify-mini.toggle",

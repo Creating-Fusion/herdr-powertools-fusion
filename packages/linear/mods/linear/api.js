@@ -113,3 +113,58 @@ export async function setState(key, id, stateId, fetchImpl) {
   if (!data?.issueUpdate?.success) throw new LinearError("api", "Linear did not change the status");
   return data.issueUpdate.issue;
 }
+
+// One issue in full, for the issue dialog: its description, labels, comments, and what its
+// fields may be set to (the team's states and members). Comments come oldest first.
+const DETAIL = `id identifier title description url branchName priority createdAt updatedAt
+  state { id name type color position }
+  team { id key name
+    states { nodes { id name type color position } }
+    members(first: 100) { nodes { id name displayName active } } }
+  project { id name }
+  assignee { id name }
+  creator { name }
+  labels { nodes { id name color } }
+  comments(first: 100) { nodes { id body createdAt user { name } } }`;
+
+export const ISSUE_DETAIL = `query IssueDetail($id: String!) { issue(id: $id) { ${DETAIL} } }`;
+
+export function parseDetail(data) {
+  const i = data?.issue;
+  if (!i?.id) throw new LinearError("api", "Linear has no such issue");
+  return {
+    ...i,
+    description: i.description ?? "",
+    labels: i.labels?.nodes ?? [],
+    comments: [...(i.comments?.nodes ?? [])].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))),
+    states: parseStates({ team: i.team }),
+    members: (i.team?.members?.nodes ?? []).filter((m) => m?.id && m.active !== false)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+  };
+}
+
+export async function issueDetail(key, id, fetchImpl) {
+  return parseDetail(await gql(key, ISSUE_DETAIL, { id }, fetchImpl));
+}
+
+// Changes any of title, description, stateId, priority and assigneeId (null unassigns), and
+// answers the issue in full, as issueDetail does.
+export const UPDATE_ISSUE = `mutation UpdateIssue($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) { success issue { ${DETAIL} } }
+}`;
+
+export async function updateIssue(key, id, input, fetchImpl) {
+  const data = await gql(key, UPDATE_ISSUE, { id, input }, fetchImpl);
+  if (!data?.issueUpdate?.success) throw new LinearError("api", "Linear did not save the change");
+  return parseDetail({ issue: data.issueUpdate.issue });
+}
+
+export const ADD_COMMENT = `mutation AddComment($issueId: String!, $body: String!) {
+  commentCreate(input: { issueId: $issueId, body: $body }) { success comment { id body createdAt user { name } } }
+}`;
+
+export async function addComment(key, issueId, body, fetchImpl) {
+  const data = await gql(key, ADD_COMMENT, { issueId, body }, fetchImpl);
+  if (!data?.commentCreate?.success || !data.commentCreate.comment) throw new LinearError("api", "Linear did not add the comment");
+  return data.commentCreate.comment;
+}

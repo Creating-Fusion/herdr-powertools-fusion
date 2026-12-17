@@ -2,6 +2,7 @@
 // Databases. One mod in three roles, chosen in init from props() and kept:
 //   no props (or only `bare`)   the panel, a hidden child of the layout's panel stack
 //   { menu }                    an issue's right-click menu, a popup (overlays.js)
+//   { dialog }                  an issue in full, to read and edit, a dialog (dialog.js)
 //   { overlay } only            the command palette's Linear entry (Launch, overlays.js)
 // The API key lives in the macOS Keychain (secret.js) and in this copy's memory. Issues and
 // projects are in memory only. localStorage keeps the shown tab and the folded state groups.
@@ -40,7 +41,8 @@ import {
   taskFor,
   validRequest,
 } from "./model.js";
-import { Launch, Menu, menuHeight } from "./overlays.js";
+import { IssueDialog } from "./dialog.js";
+import { Launch, Menu, menuHeight, openIssue } from "./overlays.js";
 import { forgetKey, readKey, saveKey, validKey } from "./secret.js";
 import { CHROME, ICON, button, empty, field, finder, icon, segmented } from "./ui.js";
 
@@ -53,7 +55,7 @@ const off = () => shared("powertools.features")?.linear === false;
 export default class LinearPanel extends View {
   init(_props, cx) {
     const p = props();
-    const Other = p?.menu ? Menu : p?.overlay ? Launch : null;
+    const Other = p?.dialog ? IssueDialog : p?.menu ? Menu : p?.overlay ? Launch : null;
     if (Other) return void (this.other = new Other(p, cx));
     this.bare = p?.bare === true;
     this.tab = localStorage.getItem("tab") === "projects" ? "projects" : "issues";
@@ -87,6 +89,10 @@ export default class LinearPanel extends View {
     cx.timer.every(POLL, (cx) => {
       if (this.key && !off() && window()?.visible && panelShown(panelPath(layout()))) this.refresh(cx);
     });
+  }
+
+  async close(cx) {
+    await this.other?.close?.(cx);
   }
 
   allIssues() {
@@ -219,6 +225,7 @@ export default class LinearPanel extends View {
   act(req, cx) {
     const { op, issue } = req;
     if (op === "status") return this.setStatus(issue, req.stateId, cx);
+    if (op === "refresh") return this.refresh(cx);
     const space = spaces().find((s) => s.id === focused()?.space);
     if (!space) return notify({ title: "Select a space first", level: "warning" });
     const folder = focused()?.cwd || space.folder;
@@ -324,7 +331,7 @@ export default class LinearPanel extends View {
       .hover((s) => s.bg(t.hover))
       .cursor_pointer()
       .tooltip(`${issue.identifier} · ${issue.title}\n${p.label} · ${issue.state?.name ?? ""}`)
-      .on_click((_, cx) => cx.open_url(issue.url))
+      .on_click(() => openIssue(issue))
       .on_mouse_down("right", (_, cx) => this.menu(issue, cx))
       .child(div().w(22).flex_none().text_size(9.5).text_color(t[p.color] ?? t.dim).child(p.text))
       .child(div().w(64).flex_none().text_size(11.5).text_color(t.dim).truncate().child(issue.identifier))
@@ -423,7 +430,7 @@ export default class LinearPanel extends View {
   }
 
   render(cx) {
-    if (this.other) return this.other.render();
+    if (this.other) return this.other.render(cx);
     const t = theme();
     const bare = this.bare || Boolean(panelPath(layout())?.some((node) => node.id === "sheet"));
     const root = v_flex().id("linear").size_full().min_h(0).overflow_hidden();

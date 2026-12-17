@@ -14,7 +14,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 EXCLUDE = (".*", "*.d.ts", "jsconfig.json", "node_modules", "__pycache__")
-LAYOUT = Path("layouts/herdr-powertools.json")
+# The layouts this repository ships: Power Tools, and the fork's own Fusion Power Tools.
+LAYOUTS = (Path("layouts/herdr-powertools.json"), Path("layouts/fusion-powertools.json"))
 # A home's own executable, run after each sync (a personal layout built on this one, say).
 HOOK = "post-sync"
 
@@ -53,10 +54,11 @@ def snapshot(mods):
                     files[path] = stat_of(path)
                 except FileNotFoundError:
                     continue  # An editor can replace a file during a scan.
-    try:
-        files[ROOT / LAYOUT] = stat_of(ROOT / LAYOUT)
-    except FileNotFoundError:
-        pass
+    for layout in LAYOUTS:
+        try:
+            files[ROOT / layout] = stat_of(ROOT / layout)
+        except FileNotFoundError:
+            pass
     return files
 
 
@@ -116,9 +118,9 @@ def rsync_command(rsync):
     return command
 
 
-def layout_differs(home):
-    dest = home / LAYOUT
-    return dest.is_symlink() or not dest.is_file() or dest.read_bytes() != (ROOT / LAYOUT).read_bytes()
+def layout_differs(home, layout):
+    dest = home / layout
+    return dest.is_symlink() or not dest.is_file() or dest.read_bytes() != (ROOT / layout).read_bytes()
 
 
 def check(mods, home, rsync):
@@ -138,8 +140,9 @@ def check(mods, home, rsync):
             lines = mirror(source, dest, dry_run=True)
         if lines:
             stale[f"mods/{name}"] = lines
-    if layout_differs(home):
-        stale[str(LAYOUT)] = ["not the checkout's file"]
+    for layout in LAYOUTS:
+        if layout_differs(home, layout):
+            stale[str(layout)] = ["not the checkout's file"]
     return stale
 
 
@@ -194,16 +197,18 @@ def sync(mods, home, rsync):
         if changed:
             print(f"Synced {name}", flush=True)
 
-    if layout_differs(home):
-        dest = home / LAYOUT
+    for layout in LAYOUTS:
+        if not layout_differs(home, layout):
+            continue
+        dest = home / layout
         if dest.is_symlink():
             raise ValueError(f"Expected a real file at {dest}")
         dest.parent.mkdir(exist_ok=True)
         # Herdr reads the layout as soon as it changes: give it the whole file at once.
         with tempfile.NamedTemporaryFile(prefix=".sync-", dir=dest.parent, delete=False) as stage:
-            stage.write((ROOT / LAYOUT).read_bytes())
+            stage.write((ROOT / layout).read_bytes())
         os.replace(stage.name, dest)
-        print(f"Synced {LAYOUT}", flush=True)
+        print(f"Synced {layout}", flush=True)
 
     hook = home / HOOK
     # Windows has no executable bit (every file passes X_OK) and can't start a script itself:

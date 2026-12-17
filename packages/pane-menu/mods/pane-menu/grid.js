@@ -1,7 +1,10 @@
-// Split all (Fusion Power Tools only): the clicked tab's panes rearranged into an even grid.
-// The panes, their terminals and editors stay. Only the split tree around them changes, and
-// every section gets the same share. It is written back to the core's document with
-// `doc.set` at the version read (document.js), so a change made in between refuses it.
+// Split all (Fusion Power Tools only): every terminal of the space, gathered into the clicked
+// tab as an even grid. The clicked tab's own panes come along wherever they are (editors too),
+// then each other tab's panes in tab order. Those tabs, now empty, go. A tab that holds anything
+// but terminals (an editor, a diff, a database pane) is left where it is: such a pane's saved
+// state is tied to its tab. The terminals keep running, since their panes only move. It is
+// written back to the core's document with `doc.set` at the version read (document.js), so a
+// change made in between refuses it.
 //
 // Columns: up to 3 panes side by side in one row. From 4: ceil(sqrt(n)) columns (4 → 2×2,
 // 5 and 6 → 3 columns of 2, 7 to 9 → 3×3), filled in reading order. When n does not divide
@@ -23,18 +26,9 @@ export function containerId(random = Math.random) {
   return "s" + hex;
 }
 
-// The document with the tab's root replaced by the grid, or null when the tab is already that
-// grid. `panes`: Herdr's ordered pane IDs for the tab (qualified on another machine), which
-// must match the tree's leaves, as for Equalize. `newId`: a container ID (tests pass their own).
-export function gridDocument(document, space, tab, panes, newId = containerId) {
-  const prefix = space.machine ? space.machine + "/" : "";
-  const local = id => id.slice(prefix.length);
-  // A JSON copy: Herdr's script engine has no structuredClone, and the document is JSON.
-  const next = JSON.parse(JSON.stringify(document));
-  const owner = next?.spaces?.find(s => s.id === local(space.id))?.tabs?.find(t => t.id === local(tab));
-  const root = owner?.root;
+// A tab's panes in reading order, checked as Equalize checks them.
+function leavesOf(root) {
   if (!root?.id || !["row", "column"].includes(root.type)) throw new Error("Unexpected split tree");
-
   const leaves = [];
   const seen = new Set();
   (function collect(node) {
@@ -47,22 +41,70 @@ export function gridDocument(document, space, tab, panes, newId = containerId) {
     if (!["row", "column"].includes(node.type) || !node.children?.length) throw new Error("Unexpected split tree");
     node.children.forEach(collect);
   })(root);
-  if (leaves.length !== panes.length || leaves.some((leaf, i) => prefix + leaf.id !== panes[i])) throw new Error("Panes changed");
+  return leaves;
+}
+
+const onlyTerminals = (leaves) => leaves.every((leaf) => typeof leaf.content.terminal === "string" && !leaf.content.mod);
+
+// The tabs Split all would gather into `tab` (their local ids), from Herdr's live data: other
+// tabs of the space whose every pane shows a terminal. `paneList`: panes(). For the menu,
+// which shows the item when there is something to gather or more than one pane.
+export function gatherable(space, tab, paneList) {
+  return (space?.tabs ?? [])
+    .filter((t) => t.id !== tab)
+    .filter((t) => {
+      const own = paneList.filter((p) => p.tab === t.id);
+      return own.length > 0 && own.every((p) => p.terminal && !p.mod);
+    })
+    .map((t) => t.id);
+}
+
+// The document with the space's terminals gathered into `tab` as a grid, or null when there is
+// nothing to change. `panesByTab`: Herdr's ordered pane IDs for each tab of the space, keyed by
+// tab id (both qualified on another machine): every tab that moves must match its tree, as for
+// Equalize. `newId`: a container ID (tests pass their own).
+export function gridDocument(document, space, tab, panesByTab, newId = containerId) {
+  const prefix = space.machine ? space.machine + "/" : "";
+  const local = (id) => id.slice(prefix.length);
+  // A JSON copy: Herdr's script engine has no structuredClone, and the document is JSON.
+  const next = JSON.parse(JSON.stringify(document));
+  const owner = next?.spaces?.find((s) => s.id === local(space.id));
+  const target = owner?.tabs?.find((t) => t.id === local(tab));
+  if (!target) throw new Error("Unexpected split tree");
+
+  const matches = (t, leaves) => {
+    const want = panesByTab.get(prefix + t.id);
+    return Boolean(want) && want.length === leaves.length && leaves.every((leaf, i) => prefix + leaf.id === want[i]);
+  };
+  const gathered = [];
+  const leaves = [];
+  for (const t of owner.tabs) {
+    const own = leavesOf(t.root);
+    if (t === target) {
+      if (!matches(t, own)) throw new Error("Panes changed");
+      leaves.push(...own);
+    } else if (onlyTerminals(own)) {
+      if (!matches(t, own)) throw new Error("Panes changed");
+      gathered.push(t.id);
+      leaves.push(...own);
+    }
+  }
 
   const shape = gridShape(leaves.length);
   if (!shape.length) return null;
-  // A leaf keeps its id, type and content, and nothing of where it was.
-  const block = leaf => ({ id: leaf.id, type: "block", content: leaf.content, size: { weight: 1 } });
+  // A pane keeps its id, type and content, and nothing of where it was.
+  const block = (leaf) => ({ id: leaf.id, type: "block", content: leaf.content, size: { weight: 1 } });
   let at = 0;
-  const columns = shape.map(count => {
+  const columns = shape.map((count) => {
     const part = leaves.slice(at, (at += count));
     if (part.length === 1) return block(part[0]);
     return { id: newId(), type: "column", size: { weight: 1 }, children: part.map(block) };
   });
-  const grid = { id: root.id, type: "row", children: columns };
-  if (root.size) grid.size = root.size;
-  if (same(root, grid)) return null;
-  owner.root = grid;
+  const grid = { id: target.root.id, type: "row", children: columns };
+  if (target.root.size) grid.size = target.root.size;
+  if (!gathered.length && same(target.root, grid)) return null;
+  target.root = grid;
+  owner.tabs = owner.tabs.filter((t) => !gathered.includes(t.id));
   return next;
 }
 

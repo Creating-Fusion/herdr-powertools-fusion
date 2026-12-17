@@ -87,6 +87,18 @@ const EDITOR_WIDTH = 71;
 const TOOL_ICON_WIDTH = 28;
 const TOOLBAR_LABELS = "tabs-names.toolbarLabels";
 const EDITOR_GAP = 4;
+// names: the Chat button with its label, as Editor's.
+const CHAT_WIDTH = 62;
+
+// names: Claude Code as a chat (Deck Chat) in a new tab of the focused space, in the focused
+// terminal's folder, as Deck's New menu starts one. Deck Chat closes its starting pane itself.
+function startChat() {
+  const where = focused();
+  const space = spaces().find(s => s.id === where?.space);
+  if (!space) return notify({ title: "Select a space first", level: "warning" });
+  const cwd = where?.cwd || space.folder;
+  run("tab.new", { space: space.id, mod: "deck-chat", props: { start: true, kind: "claude", ...(cwd ? { cwd } : {}) } });
+}
 // names: how far (px at zoom 1) the pointer moves with a tab held before it is a drag, so a plain
 // click draws nothing new; and how a dragged tab and the place it would land look.
 const DRAG_FROM = 4;
@@ -117,6 +129,9 @@ export default class Tabs extends View {
     if (!checking()) cx.spawn(async cx => {
       this.hasEditor = await readTextFile(`${appHome()}/mods/file-editor/mod.json`).then(text => text != null, () => false);
       if (this.hasEditor) cx.notify();
+      // names: Chat, on Fusion Power Tools only, once Deck Chat (packages/deck-chat) is installed.
+      this.hasChat = await readTextFile(`${appHome()}/mods/deck-chat/mod.json`).then(text => text != null, () => false);
+      if (this.hasChat) cx.notify();
       for (;;) {
         const command = await nextCommand();
         if (command === "toggle-git") this.togglePanel("changes", cx, "git-panel");
@@ -417,6 +432,8 @@ export default class Tabs extends View {
     const { buttons, enabled } = panelTools(body, shared("workspace.panels"));
     const editor = Boolean(this.hasEditor && selected);
     const editorOpen = editor && allPanes.some(p => p.tab === selected && p.mod === "file-editor");
+    const chat = Boolean(this.hasChat && shared("layout") === "fusion-powertools");
+    const chatOpen = chat && allPanes.some(p => p.tab === selected && p.mod === "deck-chat");
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -427,8 +444,9 @@ export default class Tabs extends View {
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
-    const panelWidths = buttons.reduce((sum, button) => sum + button.width, editor ? EDITOR_WIDTH + EDITOR_GAP : 0);
-    const iconWidths = buttons.length * TOOL_ICON_WIDTH + (editor ? TOOL_ICON_WIDTH + EDITOR_GAP : 0);
+    const panelWidths = buttons.reduce((sum, button) => sum + button.width,
+      (editor ? EDITOR_WIDTH + EDITOR_GAP : 0) + (chat ? CHAT_WIDTH : 0));
+    const iconWidths = buttons.length * TOOL_ICON_WIDTH + (editor ? TOOL_ICON_WIDTH + EDITOR_GAP : 0) + (chat ? TOOL_ICON_WIDTH : 0);
     const panelLabels = shared(TOOLBAR_LABELS) === true && tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -610,7 +628,9 @@ export default class Tabs extends View {
         .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
-        // names: Editor, then Files, Search and Git (Changes when the slot holds Herdr's own panel).
+        // names: Chat (Fusion Power Tools), Editor, then Files, Search and Git (Changes when the slot holds Herdr's own panel).
+        .when(panelIcons && chat, el => el.child(toolButton("start-chat", "Chat", "mods/tabs-names/chat.svg", chatOpen,
+          () => startChat(), "Start Claude Code as a chat in a new tab (Deck Chat)")))
         .when(panelIcons && editor, el => el.child(toolButton("toggle-editor", "Editor", "mods/workspace-chrome/square-pen.svg", editorOpen,
           () => this.editorAction(selected, "toggle-editor"), editorOpen ? "Close this tab’s file editor" : "Open this tab’s file editor").mr(EDITOR_GAP)))
         .when(panelIcons, el => el.children(buttons.map(panelButton)))

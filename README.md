@@ -40,6 +40,7 @@ Each feature has a page with everything it does: every key, limit and edge case.
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
 | [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names` |
 | [Equalize panes](docs/pane-menu.md) | Evenly share a tab’s space among its panes from the terminal right-click menu | `pane-menu` |
+| [Agent Graph](docs/agent-graph.md) | Every running agent as a card by space, with what it works on and lines to the sub-agents and helpers it started | `agent-graph` |
 | [Deck Chat](packages/deck-chat/RECIPE.md) | Claude Code as a chat in a tab, from the Chat button on Fusion Power Tools. From [herdr-deck](https://github.com/AlphaNoxLuna/herdr-deck) | `deck-chat` |
 
 The `herdr-powertools` layout puts Editor, Files, Search and Git together on the tab bar and shows all of the above, with the panes you're not in faded and the dividers lit on hover. The repository also includes my key bindings and settings, notes for coding agents, and the [scripts that take these pictures](docs/screenshots/README.md).
@@ -237,7 +238,7 @@ Commands without a key (folders, the Git panel's, the diff's, more of the editor
 
 ### Fusion team setup
 
-This fork adds the **Fusion Power Tools** layout (`fusion-powertools`) beside upstream's Power Tools, with the Linear panel (your issues, your teams' triage, projects), Deck Chat and Split all. To get it on a Mac:
+This fork adds the **Fusion Power Tools** layout (`fusion-powertools`) beside upstream's Power Tools, with the Linear panel (your issues, your teams' triage, projects), the Agent Graph, Deck Chat and Split all. To get it on a Mac:
 
 1. Install and start the [Herdr app](https://herdr.dev) once, so it creates its home (`~/.config/herdr-app`).
 2. Install what the tools use: `brew install node ripgrep gh`. Node 22 or newer is what Deck Chat wants. [Claude Code](https://claude.com/claude-code) is optional; Deck Chat, the commit-message writer and Linear's **Start agent** use it.

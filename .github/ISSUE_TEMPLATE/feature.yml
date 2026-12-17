@@ -22,6 +22,7 @@ body:
         - File Editor
         - Project Search
         - Go To
+        - Agent Graph
         - Go to File
         - File Explorer
         - Hide Names

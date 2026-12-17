@@ -1,0 +1,18 @@
+{
+  "place": "none",
+  "title": "Agent Graph",
+  "overlay": {
+    "kind": "dialog",
+    "width": 0.9,
+    "height": 0.85
+  },
+  "palette": [
+    {
+      "title": "Agent graph",
+      "command": "mod.open",
+      "args": { "name": "agent-graph" },
+      "group": "Agents",
+      "words": "agents graph diagram map sub-agents helpers working together overview"
+    }
+  ]
+}

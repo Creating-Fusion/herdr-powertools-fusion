@@ -1,0 +1,6 @@
+{
+  "name": "chat-bubbles",
+  "version": "0.1.0",
+  "description": "Claude-app style chat bubbles in the terminal: rendered markdown and one-click copy. Toggle with /chat-bubbles.",
+  "types": "./types/index.d.ts"
+}

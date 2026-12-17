@@ -14,6 +14,11 @@ node_modules/
 # Herdr's typings and error reports, written into every mod folder and home it loads
 *.d.ts
 jsconfig.json
+
+# Claude Code mods (claude-code/): their state contract is tracked, the typings and tsconfig
+# Claude Code writes on load are not
+!/claude-code/*/types/index.d.ts
+/claude-code/*/tsconfig.json
 *.error
 
 # Settings of coding agents. The skills are tracked.

@@ -2,7 +2,7 @@
 
 See every running agent at once: where it is, what it's working on, how long it's been at it, and what it started.
 
-Open it with **Ctrl+Cmd+A**, or choose **Agent graph** in the command palette. Press Esc or ✕ to close it.
+Open it with the **Graph** button on the tab bar (Fusion Power Tools, just before Editor), **Ctrl+Cmd+A**, or **Agent graph** in the command palette. Press Esc or ✕ to close it.
 
 ## What it shows
 

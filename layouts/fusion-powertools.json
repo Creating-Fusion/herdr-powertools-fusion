@@ -531,20 +531,6 @@
               }
             },
             {
-              "id": "spotify-status",
-              "type": "block",
-              "content": {
-                "mod": "spotify-mini",
-                "props": {
-                  "statusBlock": "spotify-status"
-                }
-              },
-              "size": {
-                "px": 32
-              },
-              "hidden": true
-            },
-            {
               "id": "back-forward",
               "type": "block",
               "content": {

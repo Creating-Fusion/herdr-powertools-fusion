@@ -10,6 +10,7 @@ Every running agent as a card, grouped by space, with an edge from an agent to e
   - `layoutGraph(graph, width)` works out the px positions.
   - `workOf()` turns a terminal title into the work it names.
   - `tabLabel()`, `sharedCheckouts()`, `counts()`, `ago()` and `folderName()` are helpers.
+- The tab bar's **Graph** button (`tabs-names`, Fusion Power Tools only, between Chat and Editor, once `mods/agent-graph/mod.json` is in the home) runs the same `mod.open`. See `hide-names.md`.
 - `main.js`: the view. It draws boxes, edges and cards as absolutely positioned children of one canvas `div` inside a two-axis scroll area. The same view works as a dialog (`props().overlay`, with a ✕) and as a pane (`tab.new {mod: "agent-graph"}`).
 
 ## How it behaves

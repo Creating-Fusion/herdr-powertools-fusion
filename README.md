@@ -238,7 +238,7 @@ Commands without a key (folders, the Git panel's, the diff's, more of the editor
 
 ### Fusion team setup
 
-This fork adds the **Fusion Power Tools** layout (`fusion-powertools`) beside upstream's Power Tools, with the Linear panel (your issues, your teams' triage, projects), the Agent Graph, Deck Chat and Split all. To get it on a Mac:
+This fork adds the **Fusion Power Tools** layout (`fusion-powertools`) beside upstream's Power Tools, with the Linear panel (your issues, your teams' triage, projects), the Agent Graph (the tab bar's **Graph** button), Deck Chat and Split all. It leaves out Spotify Mini. To get it on a Mac:
 
 1. Install and start the [Herdr app](https://herdr.dev) once, so it creates its home (`~/.config/herdr-app`).
 2. Install what the tools use: `brew install node ripgrep gh`. Node 22 or newer is what Deck Chat wants. [Claude Code](https://claude.com/claude-code) is optional; Deck Chat, the commit-message writer and Linear's **Start agent** use it.
@@ -252,8 +252,8 @@ python3 docs/install-fusion.py
 
 The installer [`docs/install-fusion.py`](docs/install-fusion.py) does the following:
 
-- copies every mod and both layouts into the Herdr home
-- adds the Power Tools shortcuts that your `keys.json` leaves free, listing any key it leaves alone, and keeps your old file as `keys.json.bak-powertools`
+- copies every mod but Spotify Mini, and both layouts, into the Herdr home
+- adds the Power Tools shortcuts that your `keys.json` leaves free (not Spotify Mini's), listing any key it leaves alone, and keeps your old file as `keys.json.bak-powertools`
 - turns on the repository's git hooks
 - runs `herdr-app check` on each mod
 - switches the window to Fusion Power Tools
@@ -265,7 +265,7 @@ Your own layouts aren't changed, and **Cmd+Shift+L** switches between layouts. P
 
 **To update:** run `git pull` in the clone. The git hooks copy the new mods into Herdr, and Herdr reloads them. You can also run the installer again at any time; it only adds what is missing.
 
-**Linux** works the same way, without Spotify Mini (the installer leaves it out), the Keychain (so the Linear panel can't save a key) or the Finder integrations. On **Windows**, use `docs\install-windows.py` as described below; it installs upstream's layout.
+**Linux** works the same way, without the Keychain (so the Linear panel can't save a key) or the Finder integrations. On **Windows**, use `docs\install-windows.py` as described below; it installs upstream's layout.
 
 ### Install and update with herdr-pkg
 

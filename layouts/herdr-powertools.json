@@ -465,6 +465,14 @@
                           }
                         },
                         {
+                          "id": "linear",
+                          "hidden": true,
+                          "type": "block",
+                          "content": {
+                            "mod": "linear"
+                          }
+                        },
+                        {
                           "id": "search",
                           "type": "block",
                           "content": {

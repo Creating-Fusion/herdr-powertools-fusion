@@ -3,6 +3,7 @@
     "cmd-shift-e": "tabs-names.toggle-editor",
     "ctrl-cmd-g": "tabs-names.toggle-git",
     "ctrl-cmd-d": "tabs-names.toggle-database",
+    "ctrl-cmd-i": "tabs-names.toggle-linear",
     "cmd-shift-h": "hide-names.toggle"
   }
 }

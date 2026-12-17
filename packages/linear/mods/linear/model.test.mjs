@@ -1,0 +1,168 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  ago,
+  groupIssues,
+  matches,
+  matchesProject,
+  panelPath,
+  panelShown,
+  percent,
+  priorityMark,
+  safeBranch,
+  sortIssues,
+  taskFor,
+  validRequest,
+} from "./model.js";
+import { LinearError, gql, parseStates, parseSync, readResponse } from "./api.js";
+
+const issue = (id, o = {}) => ({
+  id,
+  identifier: o.identifier ?? `ENG-${id}`,
+  title: o.title ?? `Issue ${id}`,
+  url: `https://linear.app/x/issue/ENG-${id}`,
+  branchName: o.branchName ?? `me/eng-${id}`,
+  priority: o.priority ?? 0,
+  updatedAt: o.updatedAt ?? "2026-01-01T00:00:00Z",
+  state: o.state ?? { id: "s1", name: "Todo", type: "unstarted", position: 1 },
+  team: { id: "t1", key: "ENG" },
+  project: o.project ?? null,
+});
+
+const layout = {
+  id: "root", type: "row", children: [
+    { id: "sheet", type: "row", children: [
+      { id: "panel", type: "column", hidden: false, children: [
+        { id: "panel-body", type: "stack", active: "linear", children: [
+          { id: "files", type: "block", content: { mod: "file-explorer" } },
+          { id: "linear", type: "block", content: { mod: "linear" } },
+        ] },
+      ] },
+    ] },
+  ],
+};
+
+test("panelPath finds the panel block, not the menu or launcher copies", () => {
+  assert.deepEqual(panelPath(layout).map((n) => n.id), ["root", "sheet", "panel", "panel-body", "linear"]);
+  const other = { id: "r", children: [{ id: "x", content: { mod: "linear", props: { menu: {} } } }] };
+  assert.equal(panelPath(other), null);
+  const bare = { id: "r", children: [{ id: "x", content: { mod: "linear", props: { bare: true } } }] };
+  assert.deepEqual(panelPath(bare).map((n) => n.id), ["r", "x"]);
+});
+
+test("panelShown needs every node shown and every stack on it", () => {
+  assert.equal(panelShown(panelPath(layout)), true);
+  const other = structuredClone(layout);
+  other.children[0].children[0].children[0].active = "files";
+  assert.equal(panelShown(panelPath(other)), false);
+  const hidden = structuredClone(layout);
+  hidden.children[0].children[0].hidden = true;
+  assert.equal(panelShown(panelPath(hidden)), false);
+  assert.equal(panelShown(null), false);
+});
+
+test("groupIssues orders started, unstarted, triage, backlog, and merges same-named states", () => {
+  const groups = groupIssues([
+    issue(1, { state: { name: "Backlog", type: "backlog" } }),
+    issue(2, { state: { name: "In Progress", type: "started", color: "#f2c94c" } }),
+    issue(3, { state: { name: "Todo", type: "unstarted" } }),
+    issue(4, { state: { name: "In Progress", type: "started" } }),
+  ]);
+  assert.deepEqual(groups.map((g) => g.name), ["In Progress", "Todo", "Backlog"]);
+  assert.equal(groups[0].issues.length, 2);
+  assert.equal(groups[0].color, "#f2c94c");
+});
+
+test("sortIssues puts urgent first and no priority last, then newest", () => {
+  const sorted = sortIssues([
+    issue(1, { priority: 0 }),
+    issue(2, { priority: 3, updatedAt: "2026-01-01" }),
+    issue(3, { priority: 1 }),
+    issue(4, { priority: 3, updatedAt: "2026-02-01" }),
+  ]);
+  assert.deepEqual(sorted.map((i) => i.id), [3, 4, 2, 1]);
+});
+
+test("matches every word against ID, title and project", () => {
+  const i = issue(7, { title: "Fix login redirect", project: { name: "Auth" } });
+  assert.ok(matches(i, ""));
+  assert.ok(matches(i, "eng-7"));
+  assert.ok(matches(i, "login auth"));
+  assert.ok(!matches(i, "login billing"));
+  assert.ok(matchesProject({ name: "Billing v2" }, "bill"));
+  assert.ok(!matchesProject({ name: "Billing v2" }, "auth"));
+});
+
+test("priorityMark, percent and ago", () => {
+  assert.equal(priorityMark(1).color, "blocked");
+  assert.equal(priorityMark(0).label, "No priority");
+  assert.equal(priorityMark(undefined).label, "No priority");
+  assert.equal(percent(0.456), "46%");
+  assert.equal(percent(2), "100%");
+  assert.equal(percent(null), "0%");
+  assert.equal(ago(null), "never");
+  assert.equal(ago(1000, 31_000), "just now");
+  assert.equal(ago(0 + 1, 3 * 60_000 + 1), "3m ago");
+});
+
+test("safeBranch refuses what git would read as an option or reject", () => {
+  assert.equal(safeBranch("me/eng-12-fix-login"), "me/eng-12-fix-login");
+  for (const bad of ["", "-rf", "a b", "a..b", "a~1", "a:b", "x.lock", "x/", "a@{b", "a\\b", null])
+    assert.equal(safeBranch(bad), null, String(bad));
+});
+
+test("taskFor names the issue, its link and its branch", () => {
+  const t = taskFor(issue(9, { title: "Do it" }));
+  assert.match(t, /ENG-9: Do it/);
+  assert.match(t, /linear\.app/);
+  assert.match(t, /me\/eng-9/);
+});
+
+test("validRequest takes only fresh, known requests about a known issue", () => {
+  const issues = [issue("a"), issue("b")];
+  const now = 100_000;
+  assert.equal(validRequest(null, issues, now), null);
+  assert.equal(validRequest({ op: "delete", issue: "a", time: now }, issues, now), null);
+  assert.equal(validRequest({ op: "checkout", issue: "zz", time: now }, issues, now), null);
+  assert.equal(validRequest({ op: "checkout", issue: "a", time: now - 11_000 }, issues, now), null);
+  assert.equal(validRequest({ op: "status", issue: "a", time: now }, issues, now), null);
+  assert.equal(validRequest({ op: "status", issue: "a", stateId: "s2", time: now }, issues, now).issue.id, "a");
+  assert.equal(validRequest({ op: "agent", issue: "b", time: now - 500 }, issues, now).op, "agent");
+});
+
+test("readResponse sorts out auth failures, API errors and data", () => {
+  assert.throws(() => readResponse(401, "{}"), (e) => e instanceof LinearError && e.kind === "auth");
+  assert.throws(
+    () => readResponse(200, JSON.stringify({ errors: [{ message: "x", extensions: { code: "AUTHENTICATION_ERROR" } }] })),
+    (e) => e.kind === "auth",
+  );
+  assert.throws(() => readResponse(200, JSON.stringify({ errors: [{ message: "Bad filter" }] })), /Bad filter/);
+  assert.throws(() => readResponse(500, "oops"), (e) => e.kind === "api");
+  assert.deepEqual(readResponse(200, JSON.stringify({ data: { ok: 1 } })), { ok: 1 });
+});
+
+test("gql sends the key as Authorization and reports no answer as network", async () => {
+  let seen;
+  const fake = async (url, o) => {
+    seen = { url, o };
+    return { status: 200, text: async () => JSON.stringify({ data: { viewer: { id: "u" } } }) };
+  };
+  await gql("lin_api_abc", "query { viewer { id } }", {}, fake);
+  assert.equal(seen.url, "https://api.linear.app/graphql");
+  assert.equal(seen.o.headers.Authorization, "lin_api_abc");
+  assert.equal(JSON.parse(seen.o.body).query, "query { viewer { id } }");
+  await assert.rejects(gql("k", "q", {}, async () => { throw new Error("offline"); }), (e) => e.kind === "network");
+});
+
+test("parseSync and parseStates read Linear's shapes", () => {
+  const s = parseSync({
+    viewer: { id: "u1", name: "Me", assignedIssues: { nodes: [issue(1), { id: null }] } },
+    projects: { nodes: [{ id: "p1", name: "Proj", progress: 0.5 }, null] },
+  });
+  assert.equal(s.me.name, "Me");
+  assert.equal(s.issues.length, 1);
+  assert.equal(s.projects.length, 1);
+  assert.throws(() => parseSync({}), /no viewer/);
+  const states = parseStates({ team: { states: { nodes: [{ id: "b", position: 2 }, { id: "a", position: 1 }] } } });
+  assert.deepEqual(states.map((x) => x.id), ["a", "b"]);
+});

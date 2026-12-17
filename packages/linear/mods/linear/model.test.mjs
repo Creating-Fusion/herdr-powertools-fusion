@@ -15,6 +15,7 @@ import {
   safeBranch,
   sortIssues,
   taskFor,
+  triageOrder,
   validRequest,
 } from "./model.js";
 import { LinearError, gql, parseDetail, parseStates, parseSync, readResponse } from "./api.js";
@@ -161,13 +162,26 @@ test("parseSync and parseStates read Linear's shapes", () => {
   const s = parseSync({
     viewer: { id: "u1", name: "Me", assignedIssues: { nodes: [issue(1), { id: null }] } },
     projects: { nodes: [{ id: "p1", name: "Proj", progress: 0.5 }, null] },
+    triage: { nodes: [issue(2), { id: "x" }, null] },
   });
   assert.equal(s.me.name, "Me");
   assert.equal(s.issues.length, 1);
   assert.equal(s.projects.length, 1);
+  assert.deepEqual(s.triage.map((i) => i.identifier), [issue(2).identifier]);
+  assert.deepEqual(parseSync({ viewer: { id: "u1" } }).triage, []);
   assert.throws(() => parseSync({}), /no viewer/);
   const states = parseStates({ team: { states: { nodes: [{ id: "b", position: 2 }, { id: "a", position: 1 }] } } });
   assert.deepEqual(states.map((x) => x.id), ["a", "b"]);
+});
+
+test("triageOrder puts the oldest first, then by ID", () => {
+  const list = [
+    { identifier: "CRE-10", createdAt: "2026-12-02" },
+    { identifier: "CRE-9", createdAt: "2026-12-02" },
+    { identifier: "CRE-3", createdAt: "2026-12-05" },
+    { identifier: "CRE-1", createdAt: "2026-12-01" },
+  ];
+  assert.deepEqual(triageOrder(list).map((i) => i.identifier), ["CRE-1", "CRE-9", "CRE-10", "CRE-3"]);
 });
 
 test("edits sends only the fields that changed, and never an empty title", () => {

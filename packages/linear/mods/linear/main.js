@@ -1,4 +1,4 @@
-// Linear: your open issues and projects in the side panel, beside Files, Search, Git and
+// Linear: your open issues, your teams' triage and your projects in the side panel, beside Files, Search, Git and
 // Databases. One mod in three roles, chosen in init from props() and kept:
 //   no props (or only `bare`)   the panel, a hidden child of the layout's panel stack
 //   { menu }                    an issue's right-click menu, a popup (overlays.js)
@@ -39,6 +39,7 @@ import {
   safeBranch,
   sortIssues,
   taskFor,
+  triageOrder,
   validRequest,
 } from "./model.js";
 import { IssueDialog } from "./dialog.js";
@@ -49,7 +50,7 @@ import { CHROME, ICON, button, empty, field, finder, icon, segmented } from "./u
 const ROW = 26;
 // How often to sync while the panel is on screen, and how old a sync may be when it shows.
 const POLL = 60 * 1000;
-const TABS = [["issues", "Issues"], ["projects", "Projects"]];
+const TABS = [["issues", "Issues"], ["triage", "Triage"], ["projects", "Projects"]];
 const off = () => shared("powertools.features")?.linear === false;
 
 export default class LinearPanel extends View {
@@ -58,7 +59,8 @@ export default class LinearPanel extends View {
     const Other = p?.dialog ? IssueDialog : p?.menu ? Menu : p?.overlay ? Launch : null;
     if (Other) return void (this.other = new Other(p, cx));
     this.bare = p?.bare === true;
-    this.tab = localStorage.getItem("tab") === "projects" ? "projects" : "issues";
+    const tab = localStorage.getItem("tab");
+    this.tab = TABS.some(([value]) => value === tab) ? tab : "issues";
     this.folded = new Set(JSON.parse(localStorage.getItem("folded") || "[]"));
     this.opened = new Set(); // projects whose issues are listed under them
     this.projectIssues = new Map(); // project id → issues, or "loading"
@@ -97,7 +99,7 @@ export default class LinearPanel extends View {
 
   allIssues() {
     const more = [...this.projectIssues.values()].filter(Array.isArray).flat();
-    return [...(this.data?.issues ?? []), ...more];
+    return [...(this.data?.issues ?? []), ...(this.data?.triage ?? []), ...more];
   }
 
   refresh(cx) {
@@ -375,6 +377,18 @@ export default class LinearPanel extends View {
     return list;
   }
 
+  // The issues waiting in triage in your teams, whoever they are assigned to: oldest first, as
+  // a queue, with who reported each one.
+  triage(t, list) {
+    const q = this.filter.value();
+    const all = this.data.triage ?? [];
+    const shown = triageOrder(all.filter((i) => matches(i, q)));
+    if (!all.length)
+      return list.child(empty("Triage is clear", "Issues waiting in triage in your teams show up here.", { start: true }));
+    if (!shown.length) return list.child(div().px(14).py(8).text_size(12).text_color(t.dim).child("No issues match"));
+    return list.children(shown.map((i) => this.issueRow(t, i, { prefix: "triage-", note: i.creator?.name ?? i.team?.key })));
+  }
+
   projects(t, list) {
     const q = this.filter.value();
     const shown = this.data.projects.filter((p) => matchesProject(p, q));
@@ -492,7 +506,7 @@ export default class LinearPanel extends View {
 
     if (shared("names.hidden"))
       return root.child(
-        empty("Names hidden", `${this.data.issues.length} open issues · ${this.data.projects.length} projects`, { start: true }),
+        empty("Names hidden", `${this.data.issues.length} open issues · ${this.data.triage?.length ?? 0} in triage · ${this.data.projects.length} projects`, { start: true }),
       );
 
     root.child(
@@ -504,7 +518,8 @@ export default class LinearPanel extends View {
         .child(finder("filter", this.filter)),
     );
     const list = v_flex().id("list").flex_1().min_h(0).pb(6).overflow_y_scrollbar();
-    root.child(this.tab === "projects" ? this.projects(t, list) : this.issues(t, list));
+    const draw = { projects: this.projects, triage: this.triage }[this.tab] ?? this.issues;
+    root.child(draw.call(this, t, list));
     return root.child(
       h_flex().h(24).flex_none().px(14).gap(6).items_center().border_t(1).border_color(t.border).text_size(11)
         .child(div().flex_1().min_w(0).truncate().text_color(this.error ? t.blocked : t.dim)

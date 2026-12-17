@@ -61,6 +61,15 @@ export function groupIssues(issues) {
     .map((g) => ({ ...g, issues: sortIssues(g.issues) }));
 }
 
+// The triage queue: oldest first, as Linear's triage view orders it, then by ID.
+export function triageOrder(issues) {
+  return [...issues].sort(
+    (a, b) =>
+      String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")) ||
+      String(a.identifier).localeCompare(String(b.identifier), undefined, { numeric: true }),
+  );
+}
+
 // The filter field: every word must be in the ID, the title or the project's name.
 export function matches(issue, query) {
   const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);

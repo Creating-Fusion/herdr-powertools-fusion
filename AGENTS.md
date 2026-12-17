@@ -25,7 +25,7 @@ The mod sources are under `packages/<feature>/mods/<name>/`. Herdr reads real co
 | `go-to-file` | Go to a file of the project by its name, in a popup. Not a clone | `docs/agents/go-to-file.md` |
 | `database-explorer` | Local database panel and SQL pane | `docs/agents/database-explorer.md` |
 | `git-panel` | The Git panel, in the place of Herdr's `changes`. Not a clone | `docs/agents/git-panel.md` |
-| `linear` | Your Linear issues and projects in the side panel, with status changes, branch checkout and starting an agent on an issue. Not a clone | `docs/agents/linear.md` |
+| `linear` | Your Linear issues, your teams' triage and your projects in the side panel, with status changes, branch checkout and starting an agent on an issue. Not a clone | `docs/agents/linear.md` |
 | `deck-chat` | Claude Code as a chat (bubbles, Markdown, an input box) in a tab, started by the tab bar's Chat button on Fusion Power Tools. Copied unchanged from AlphaNoxLuna/herdr-deck (MIT) | `docs/agents/deck-chat.md` |
 | `git-diff` | The diff pane beside the terminals, opened by the Git panel. Not a clone | `docs/agents/git-diff.md` |
 | `pane-menu` | A clone of Herdr's terminal right-click menu with Equalize panes, and Split all (the space's terminal tabs gathered into an even grid, shown as stand-in tabs, with Restore tabs) on Fusion Power Tools | `docs/agents/pane-menu.md` |

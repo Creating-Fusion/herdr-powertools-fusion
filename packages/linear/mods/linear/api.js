@@ -47,7 +47,8 @@ export function readResponse(status, text) {
 const ISSUE = `id identifier title url branchName priority updatedAt
   state { id name type color position } team { id key } project { id name }`;
 
-// Who the key belongs to, their open issues and the projects they are a member of.
+// Who the key belongs to, their open issues, the projects they are a member of, and the
+// issues waiting in triage in the teams they are a member of, whoever they are assigned to.
 export const SYNC = `query Sync {
   viewer {
     id name
@@ -61,6 +62,12 @@ export const SYNC = `query Sync {
   }) {
     nodes { id name url progress targetDate status { name type color } }
   }
+  triage: issues(first: 100, filter: {
+    state: { type: { eq: "triage" } },
+    team: { members: { some: { isMe: { eq: true } } } }
+  }) {
+    nodes { ${ISSUE} createdAt creator { name } }
+  }
 }`;
 
 export function parseSync(data) {
@@ -70,6 +77,7 @@ export function parseSync(data) {
     me: { id: v.id, name: v.name ?? "" },
     issues: (v.assignedIssues?.nodes ?? []).filter((i) => i?.id && i.identifier),
     projects: (data.projects?.nodes ?? []).filter((p) => p?.id),
+    triage: (data.triage?.nodes ?? []).filter((i) => i?.id && i.identifier),
   };
 }
 

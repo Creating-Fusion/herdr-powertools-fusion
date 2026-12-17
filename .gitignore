@@ -31,6 +31,7 @@ jsconfig.json
 /update-notes-media/
 /layouts/*
 !/layouts/herdr-powertools.json
+!/layouts/fusion-powertools.json
 /settings.json
 /programs.json
 /shared.json*

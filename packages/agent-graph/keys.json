@@ -1,0 +1,5 @@
+{
+  "global": {
+    "ctrl-cmd-a": "mod.open:agent-graph"
+  }
+}

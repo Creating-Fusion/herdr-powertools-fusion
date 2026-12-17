@@ -195,6 +195,10 @@ The status equalizer moves while Spotify plays. Pause keeps the song, artist and
 
 ![Spotify Mini with pinned playlists, and its controls in the status row while playing and paused](docs/images/spotify-mini.webp)
 
+### Chat bubbles for Claude Code
+
+A Claude Code mod, not a Herdr one: Claude Code in a terminal pane draws your messages and its replies as chat bubbles, with the markdown rendered and a Copy button on every message and code block. `/chat-bubbles on` and `/chat-bubbles off` switch it, and the choice is kept. Load it with `claude --plugin-dir claude-code/chat-bubbles`. [Setup and details](claude-code/chat-bubbles/README.md)
+
 ## The same everywhere
 
 Three things hold for every feature, so the pages don't repeat them:

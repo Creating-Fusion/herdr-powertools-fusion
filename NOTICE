@@ -48,3 +48,7 @@ This repository also includes the icons of Material Icon Theme
 - packages/file-explorer/mods/file-explorer/icons/*.svg are unmodified copies of its icons, and
   packages/file-explorer/mods/file-explorer/icons/map.js is generated from its manifest. Its license
   is in packages/file-explorer/mods/file-explorer/icons/LICENSE.
+
+Deck Chat (packages/deck-chat) is copied unchanged from AlphaNoxLuna/herdr-deck
+(https://github.com/AlphaNoxLuna/herdr-deck, packages/deck-chat at commit 7f23935),
+which is licensed under the MIT License. Its license is in packages/deck-chat/LICENSE.

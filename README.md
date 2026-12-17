@@ -38,6 +38,7 @@ Each feature has a page with everything it does: every key, limit and edge case.
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
 | [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names` |
 | [Equalize panes](docs/pane-menu.md) | Evenly share a tab’s space among its panes from the terminal right-click menu | `pane-menu` |
+| [Deck Chat](packages/deck-chat/RECIPE.md) | Claude Code as a chat in a tab, from the Chat button on Fusion Power Tools. From [herdr-deck](https://github.com/AlphaNoxLuna/herdr-deck) | `deck-chat` |
 
 The `herdr-powertools` layout puts Editor, Files, Search and Git together on the tab bar and shows all of the above, with the panes you're not in faded and the dividers lit on hover. The repository also includes my key bindings and settings, notes for coding agents, and the [scripts that take these pictures](docs/screenshots/README.md).
 

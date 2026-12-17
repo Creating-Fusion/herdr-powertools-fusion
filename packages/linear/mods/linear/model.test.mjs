@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  PRIORITIES,
   ago,
+  edits,
+  forView,
   groupIssues,
   matches,
   matchesProject,
@@ -14,7 +17,7 @@ import {
   taskFor,
   validRequest,
 } from "./model.js";
-import { LinearError, gql, parseStates, parseSync, readResponse } from "./api.js";
+import { LinearError, gql, parseDetail, parseStates, parseSync, readResponse } from "./api.js";
 
 const issue = (id, o = {}) => ({
   id,
@@ -165,4 +168,53 @@ test("parseSync and parseStates read Linear's shapes", () => {
   assert.throws(() => parseSync({}), /no viewer/);
   const states = parseStates({ team: { states: { nodes: [{ id: "b", position: 2 }, { id: "a", position: 1 }] } } });
   assert.deepEqual(states.map((x) => x.id), ["a", "b"]);
+});
+
+test("edits sends only the fields that changed, and never an empty title", () => {
+  const i = { title: "Fix login", description: "Steps\n" };
+  assert.deepEqual(edits(i, "Fix login", "Steps\n"), {});
+  assert.deepEqual(edits(i, "  Fix login  ", "Steps"), {});
+  assert.deepEqual(edits(i, "Fix sign-in", "Steps\n"), { title: "Fix sign-in" });
+  assert.deepEqual(edits(i, "   ", "More steps"), { description: "More steps" });
+  assert.deepEqual(edits({ title: "A", description: null }, "A", ""), {});
+});
+
+test("priorities run from urgent to none", () => {
+  assert.deepEqual(PRIORITIES.map((p) => p.value), [1, 2, 3, 4, 0]);
+  assert.equal(PRIORITIES[0].label, "Urgent");
+});
+
+test("a refresh request needs an issue the panel has", () => {
+  const now = 1_000_000;
+  const list = [issue("1")];
+  assert.equal(validRequest({ op: "refresh", issue: "1", time: now }, list, now).op, "refresh");
+  assert.equal(validRequest({ op: "refresh", issue: "9", time: now }, list, now), null);
+});
+
+test("parseDetail flattens an issue and orders comments, states and members", () => {
+  const d = parseDetail({
+    issue: {
+      id: "i1", identifier: "ENG-1", title: "T", description: null,
+      team: {
+        id: "t1", name: "Eng",
+        states: { nodes: [{ id: "b", name: "Done", position: 3 }, { id: "a", name: "Todo", position: 1 }] },
+        members: { nodes: [{ id: "u2", name: "Zed" }, { id: "u1", name: "Ann" }, { id: "u3", name: "Old", active: false }] },
+      },
+      labels: { nodes: [{ id: "l1", name: "Bug" }] },
+      comments: { nodes: [{ id: "c2", createdAt: "2026-02-02" }, { id: "c1", createdAt: "2026-01-01" }] },
+    },
+  });
+  assert.equal(d.description, "");
+  assert.deepEqual(d.states.map((s) => s.id), ["a", "b"]);
+  assert.deepEqual(d.members.map((m) => m.id), ["u1", "u2"]);
+  assert.deepEqual(d.comments.map((c) => c.id), ["c1", "c2"]);
+  assert.deepEqual(d.labels.map((l) => l.name), ["Bug"]);
+  assert.throws(() => parseDetail({ issue: null }), LinearError);
+});
+
+test("forView turns Linear's collapsible sections into a bold title", () => {
+  assert.equal(forView("Text\n\n+++ Agent notes\n\nMore\n\n+++"), "Text\n\n**Agent notes**\n\nMore\n");
+  assert.equal(forView(">>> ## Plan\nA\n>>>"), "**Plan**\nA");
+  assert.equal(forView("> a quote\n>> nested"), "> a quote\n>> nested");
+  assert.equal(forView(null), "");
 });

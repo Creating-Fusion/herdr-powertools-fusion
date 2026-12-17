@@ -1,21 +1,27 @@
 // Two short-lived copies of this mod, each read once from its props in init:
-//   popup  { menu: { issue, states } }   an issue's right-click menu
+//   popup  { menu: { issue, states } }   an issue's right-click menu (Open issue opens dialog.js)
 //   { overlay } only                    the command palette's Linear entry (Launch)
 // The menu holds no API key: what needs Linear or the space (a status, a branch, an agent) is
 // left in shared "linear.request" as { op, issue: id, stateId?, time } for the panel, which
 // checks it (validRequest() in model.js) and does it. Opening and copying it does itself.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { closeOverlay, layout, notify, run, setShared, shared, theme } from "herdr";
+import { closeOverlay, layout, notify, openOverlay, run, setShared, shared, theme } from "herdr";
+import { DIALOG } from "./dialog.js";
 import { MOD, REQUEST, panelPath } from "./model.js";
 import { CHROME, ICON } from "./ui.js";
 
 const ROW = 30;
 const ask = (op, issue, more = {}) => setShared(REQUEST, { op, issue: issue.id, ...more, time: Date.now() });
 
+// The issue dialog (dialog.js), which loads the issue itself: its props carry the id only.
+export const openIssue = (issue) =>
+  openOverlay({ mod: MOD, kind: "dialog", ...DIALOG, props: { dialog: { issue: issue.id, identifier: issue.identifier } } });
+
 function rows(m) {
   const { issue, states = [] } = m;
   const list = [
+    { label: "Open issue", icon: ICON("linear"), act: () => openIssue(issue) },
     { label: "Open in Linear", icon: ICON("open"), act: (cx) => cx.open_url(issue.url) },
     { label: `Copy ${issue.identifier}`, icon: ICON("copy"), act: (cx) => cx.write_to_clipboard(issue.identifier) },
     { label: "Copy branch name", icon: ICON("copy"), act: (cx) => cx.write_to_clipboard(issue.branchName) },

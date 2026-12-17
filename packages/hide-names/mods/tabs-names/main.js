@@ -29,6 +29,31 @@ function label(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
+// names: Split all (pane-menu, Fusion Power Tools) gathers a space's terminal tabs into one tab
+// and leaves what it gathered in shared "split-all.tabs": { [tab]: { prefix, snapshot } }. The
+// tabs it took show here as stand-ins, in their places beside that tab. A stand-in is no tab of
+// Herdr's: a click shows the grid's tab and focuses the stand-in's first pane still there, so
+// it reads as that tab's part of the grid. A stand-in whose panes are all gone is not drawn.
+const SPLITS = "split-all.tabs";
+function leafIds(node, prefix, out = []) {
+  if (node?.type === "block") out.push(prefix + node.id);
+  else for (const child of node?.children ?? []) leafIds(child, prefix, out);
+  return out;
+}
+function standIns(shown, allPanes) {
+  const splits = shared(SPLITS) ?? {};
+  return shown.flatMap(c => {
+    const entry = splits[c.id];
+    if (!entry?.snapshot) return [c];
+    const here = new Set(allPanes.filter(p => p.tab === c.id).map(p => p.pane));
+    const ghost = t => {
+      const ids = leafIds(t.root, entry.prefix ?? "").filter(id => here.has(id));
+      return ids.length ? [{ ghost: true, id: `ghost-${c.id}-${t.id}`, grid: c.id, name: t.name, panes: ids }] : [];
+    };
+    return [...(entry.snapshot.before ?? []).flatMap(ghost), c, ...(entry.snapshot.after ?? []).flatMap(ghost)];
+  });
+}
+
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {
   const lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -367,6 +392,10 @@ export default class Tabs extends View {
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
+    // names: the tabs drawn, stand-ins included (standIns()). Drags and tab.move count real tabs
+    // only (`shown`); scrolling and the overflow count what is drawn.
+    const strip = standIns(shown, allPanes);
+    this.stripActive = strip.findIndex(tab => tab.id === selected);
     const root = layout(), sidebar = findNode(root, SIDEBAR.id), w = window();
     rememberWidth(root, sidebar);
     this.syncSidebar(sidebar);
@@ -381,7 +410,7 @@ export default class Tabs extends View {
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
       this.selectedIndex = active;
-      if (active >= 0) this.scroll.scroll_to_item(active);
+      if (active >= 0) this.scroll.scroll_to_item(this.stripActive);
     }
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     // names: measure, restore and draw the same panels, even when only icons fit.
@@ -466,15 +495,38 @@ export default class Tabs extends View {
         // A rename or status dot on this or an earlier tab can push the active one out.
         .on_size_change((size, cx) => {
           this.widths.set(c.id, size.width / settings().zoom);
-          if (i <= active) { this.scroll.scroll_to_item(active); cx.notify(); }
+          if (i <= active) { this.scroll.scroll_to_item(this.stripActive); cx.notify(); }
           this.measure(cx);
         })
         .child(tab)
         .when(c.active && !compact, el => el.child(foot("left").left(0)))
         .when(c.active && !compact, el => el.child(foot("right").right(0)));
     };
-    this.shown = shown;
-    const ids = new Set(shown.map(tab => tab.id));
+    // names: a stand-in, drawn as a quiet tab with the grid mark. It is on (the sheet's color)
+    // while the focused pane is one of its own.
+    const focusedPane = focused()?.pane;
+    const ghostItem = g => {
+      const lead = allPanes.find(p => g.panes.includes(p.pane) && p.program?.agent) ?? allPanes.find(p => p.pane === g.panes[0]);
+      const real = label({ named: Boolean(g.name), name: g.name }, lead);
+      const name = hidden ? alias.label(real, lead?.program?.name) : real;
+      const on = g.grid === selected && g.panes.includes(focusedPane);
+      const tab = h_flex().id(`tab-${g.id}`).h(TAB_HEIGHT).px(13).gap(7).rounded_t(9).items_center().flex_none().text_size(12.5)
+        .text_color(on ? t.foreground : t.dim).when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover).text_color(t.foreground))
+        .tooltip(`${name} · in the grid`)
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          if (g.grid !== selected) run("tab.select", { id: g.grid });
+          run("pane.focus", { pane: g.panes[0] });
+        })
+        .child(svg("mods/tabs-names/grid.svg").size(12).flex_none())
+        .child(div().min_w(0).max_w(170).truncate().child(name));
+      return h_flex().id(`tab-slot-${g.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()
+        .on_size_change((size, cx) => { this.widths.set(g.id, size.width / settings().zoom); this.measure(cx); })
+        .child(tab);
+    };
+    this.shown = strip;
+    const ids = new Set(strip.map(tab => tab.id));
     for (const id of this.widths.keys()) if (!ids.has(id)) this.widths.delete(id);
     if (!shown.length) {
       this.measuring?.cancel();
@@ -550,7 +602,7 @@ export default class Tabs extends View {
       .child(div().relative().flex_initial().min_w(0).h_full()
         .child(h_flex().id("tab-scroll").h_full().items_end().overflow_x_scroll().track_scroll(this.scroll)
           .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } this.measure(cx); })
-          .children(shown.map(item)))
+          .children(strip.map(c => c.ghost ? ghostItem(c) : item(c, shown.indexOf(c)))))
         .when(hiddenLeft.length > 0, el => el.child(fade("left")))
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))

@@ -59,11 +59,17 @@ export function gatherable(space, tab, paneList) {
     .map((t) => t.id);
 }
 
-// The document with the space's terminals gathered into `tab` as a grid, or null when there is
-// nothing to change. `panesByTab`: Herdr's ordered pane IDs for each tab of the space, keyed by
-// tab id (both qualified on another machine): every tab that moves must match its tree, as for
-// Equalize. `newId`: a container ID (tests pass their own).
-export function gridDocument(document, space, tab, panesByTab, newId = containerId) {
+// The space's terminals gathered into `tab` as a grid: { document, snapshot }, or null when
+// there is nothing to change. `panesByTab`: Herdr's ordered pane IDs for each tab of the space,
+// keyed by tab id (both qualified on another machine): every tab that moves must match its
+// tree, as for Equalize. `previous`: the snapshot of an earlier Split all on this tab, which this
+// one extends, so that Restore tabs goes back to before the first. `newId`: a container ID
+// (tests pass their own).
+//
+// The snapshot is what Restore tabs needs, in the core's local ids: the clicked tab's root as it
+// was, the gathered tabs whole (id, name, root) on either side of it, in order, and the panes the
+// grid holds.
+export function gridDocument(document, space, tab, panesByTab, newId = containerId, previous = null) {
   const prefix = space.machine ? space.machine + "/" : "";
   const local = (id) => id.slice(prefix.length);
   // A JSON copy: Herdr's script engine has no structuredClone, and the document is JSON.
@@ -78,15 +84,19 @@ export function gridDocument(document, space, tab, panesByTab, newId = container
   };
   const gathered = [];
   const leaves = [];
+  const before = [], after = [];
+  let passed = false;
   for (const t of owner.tabs) {
     const own = leavesOf(t.root);
     if (t === target) {
       if (!matches(t, own)) throw new Error("Panes changed");
       leaves.push(...own);
+      passed = true;
     } else if (onlyTerminals(own)) {
       if (!matches(t, own)) throw new Error("Panes changed");
       gathered.push(t.id);
       leaves.push(...own);
+      (passed ? after : before).push(JSON.parse(JSON.stringify(t)));
     }
   }
 
@@ -103,8 +113,80 @@ export function gridDocument(document, space, tab, panesByTab, newId = container
   const grid = { id: target.root.id, type: "row", children: columns };
   if (target.root.size) grid.size = target.root.size;
   if (!gathered.length && same(target.root, grid)) return null;
+  const snapshot = previous
+    ? { root: previous.root, before: [...before, ...previous.before], after: [...previous.after, ...after] }
+    : { root: JSON.parse(JSON.stringify(target.root)), before, after };
+  snapshot.panes = leaves.map((leaf) => leaf.id);
   target.root = grid;
   owner.tabs = owner.tabs.filter((t) => !gathered.includes(t.id));
+  return { document: next, snapshot };
+}
+
+// A tree with only the panes in `keep`: a container left with one child becomes that child,
+// in the container's place and size; one left with none goes. Null when nothing is left.
+export function prune(node, keep) {
+  if (node.type === "block") return keep.has(node.id) ? node : null;
+  const children = node.children.map((c) => prune(c, keep)).filter(Boolean);
+  if (!children.length) return null;
+  if (children.length === 1) {
+    const only = { ...children[0] };
+    if (node.size) only.size = node.size;
+    else delete only.size;
+    return only;
+  }
+  return { ...node, children };
+}
+
+// A tab's root with only the panes in `keep`. The root itself stays the tab's container, even
+// with one child left, so a tab nothing was taken from comes back exactly as it was.
+function pruneRoot(root, keep) {
+  const children = root.children.map((c) => prune(c, keep)).filter(Boolean);
+  return children.length ? { ...root, children } : null;
+}
+
+// Restore tabs: the tabs a Split all gathered, back as they were, from its snapshot. The
+// clicked tab gets its own root back; each gathered tab comes back, with its id and name, on the
+// side of the clicked tab it was on. Panes closed since are left out (a tab left with none does
+// not come back), and panes added to the grid since stay in the clicked tab, beside its own.
+// The clicked tab must still hold every pane of the snapshot that is still in the space: a
+// pane found anywhere else means the tabs were changed by other means, and nothing is done.
+// `panes`: Herdr's ordered pane IDs for the clicked tab (qualified on another machine).
+export function restoreDocument(document, space, tab, panes, snapshot) {
+  const prefix = space.machine ? space.machine + "/" : "";
+  const local = (id) => id.slice(prefix.length);
+  const next = JSON.parse(JSON.stringify(document));
+  const owner = next?.spaces?.find((s) => s.id === local(space.id));
+  const target = owner?.tabs?.find((t) => t.id === local(tab));
+  if (!target || !snapshot?.root || !Array.isArray(snapshot.panes)) throw new Error("Nothing to restore");
+
+  const here = leavesOf(target.root);
+  if (here.length !== panes.length || here.some((leaf, i) => prefix + leaf.id !== panes[i])) throw new Error("Panes changed");
+  const inTab = new Set(here.map((leaf) => leaf.id));
+  const elsewhere = new Set(owner.tabs.filter((t) => t !== target).flatMap((t) => leavesOf(t.root).map((leaf) => leaf.id)));
+  if (snapshot.panes.some((id) => elsewhere.has(id))) throw new Error("Panes changed");
+  const ids = new Set(owner.tabs.map((t) => t.id));
+  for (const t of [...snapshot.before, ...snapshot.after]) if (ids.has(t.id)) throw new Error("Panes changed");
+
+  // Panes added to the grid since Split all stay here, beside the tab's own, with even shares.
+  const known = new Set(snapshot.panes);
+  const added = here.filter((leaf) => !known.has(leaf.id)).map((leaf) => ({ ...leaf, size: { weight: 1 } }));
+  const own = pruneRoot(JSON.parse(JSON.stringify(snapshot.root)), inTab);
+  let root = own;
+  if (added.length) {
+    root = own?.type === "row"
+      ? { ...own, children: [...own.children, ...added] }
+      : { id: target.root.id, type: "row", children: [...(own ? [{ ...own, id: containerId(), size: { weight: 1 } }] : []), ...added] };
+  }
+  if (root) root.id = target.root.id;
+
+  const back = (list) => list.flatMap((t) => {
+    const r = pruneRoot(t.root, inTab);
+    return r ? [{ ...t, root: r }] : [];
+  });
+  const restored = [...back(snapshot.before), ...(root ? [{ ...target, root }] : []), ...back(snapshot.after)];
+  if (!restored.length) throw new Error("Nothing to restore");
+  const at = owner.tabs.indexOf(target);
+  owner.tabs = [...owner.tabs.slice(0, at), ...restored, ...owner.tabs.slice(at + 1)];
   return next;
 }
 
